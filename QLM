@@ -1,0 +1,49 @@
+const catalyst = require('zcatalyst-sdk-node');
+
+module.exports = async (context, basicIO) => {
+  const app = catalyst.initialize(context);
+
+  // Input from CRM
+  const leadData = basicIO.getInput();
+
+  /*
+    Example leadData:
+    {
+      lead_id: "1234567890",
+      budget: 8500000,
+      location: "Whitefield",
+      property_type: "Apartment",
+      site_visits: 2
+    }
+  */
+
+  // Call QuickML model
+  const quickML = app.quickML();
+  const prediction = await quickML.predict({
+    modelId: "real_estate_lead_model",
+    input: leadData
+  });
+
+  const leadScore = prediction.output.score; // e.g., 87
+  const category =
+    leadScore > 75 ? "Hot" :
+    leadScore > 40 ? "Warm" : "Cold";
+
+  // Update lead in Zoho CRM
+  const crm = app.crm();
+  await crm.updateRecord({
+    module: "Leads",
+    id: leadData.lead_id,
+    data: {
+      Lead_Score: leadScore,
+      Lead_Category: category,
+      Follow_Up_Priority: category === "Hot" ? "Immediate" : "Normal"
+    }
+  });
+
+  basicIO.write({
+    status: "success",
+    lead_score: leadScore,
+    category
+  });
+};
